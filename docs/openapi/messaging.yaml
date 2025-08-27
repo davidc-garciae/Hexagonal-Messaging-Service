@@ -2,16 +2,16 @@ openapi: 3.0.3
 info:
   title: messaging-service API
   version: 1.0.0
-  description: API de notificaciones (SMS)
+  description: SMS notifications API (Twilio)
 servers:
   - url: http://localhost:8085
 security:
   - bearerAuth: []
 paths:
-  /api/v1/notificaciones/test-sms:
+  /api/v1/notifications/test-sms:
     post:
-      tags: [Notificaciones]
-      summary: Enviar SMS de prueba (ADMIN)
+      tags: [Notifications]
+      summary: Send test SMS (ADMIN)
       requestBody:
         required: true
         content:
@@ -19,7 +19,12 @@ paths:
             schema:
               $ref: '#/components/schemas/SMSRequest'
       responses:
-        '200': { description: OK }
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationResponse'
 components:
   securitySchemes:
     bearerAuth:
@@ -29,9 +34,19 @@ components:
   schemas:
     SMSRequest:
       type: object
-      required: [telefono, mensaje]
+      required: [phoneNumber, message]
       properties:
-        telefono: { type: string, maxLength: 13 }
-        mensaje: { type: string, maxLength: 160 }
+        phoneNumber: { type: string, maxLength: 13 }
+        message: { type: string, maxLength: 160 }
+        type:
+          type: string
+          enum: [TEST, ORDER_READY]
+          description: optional message type
+    NotificationResponse:
+      type: object
+      properties:
+        status: { type: string, enum: [PENDING, SENT, FAILED] }
+        messageId: { type: string }
+        timestamp: { type: string, format: date-time }
 
 

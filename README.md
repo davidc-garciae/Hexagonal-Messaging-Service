@@ -1,3 +1,131 @@
+# messaging-service (Spring Boot, Hexagonal)
+
+-   Java 17 · Spring Boot 3 · Gradle 8
+-   Hexagonal Architecture (domain, application, infrastructure)
+-   OpenAPI 3.0 (springdoc)
+-   Seguridad: JWT validado en Gateway + autorización por roles con headers `X-User-*`
+-   Testing: JUnit 5, WebMvc slice, ArchUnit, Testcontainers (RabbitMQ), JaCoCo (≥80%)
+
+## Funcionalidad cubierta (Historias de Usuario)
+
+-   HU-014: Notificar Pedido Listo (SMS)
+    -   Consumir evento `orders.status.changed` con `newStatus=LISTO`
+    -   Resolver teléfono del cliente vía users-service
+    -   Enviar SMS (Twilio) con plantilla: `"Order #{orderId} is ready. PIN: {pin}"`
+    -   Idempotencia por `eventId` y DLQ ante fallo
+
+## Endpoints principales
+
+-   POST `/api/v1/notifications/test-sms` → Enviar SMS de prueba (requiere rol ADMIN)
+
+Documentación OpenAPI: ver `docs/openapi/messaging.yaml`.
+
+## Seguridad
+
+-   El API Gateway valida el JWT y propaga `X-User-Id`, `X-User-Email`, `X-User-Role`.
+-   Este servicio usa `HeaderAuthenticationFilter` y `@PreAuthorize`:
+    -   `ADMIN` para `/notifications/test-sms`
+-   Swagger público: `"/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**", "/v3/api-docs.yaml", "/docs/**"`
+
+## Ejecución local
+
+```bash
+./gradlew spotlessApply
+./gradlew test jacocoTestReport
+./gradlew openApiValidateAll
+./gradlew bootRun
+# Swagger UI: http://localhost:8080/swagger-ui.html (según puerto configurado)
+```
+
+Variables relevantes (application.yml/env):
+
+-   `RABBITMQ_URL` (AMQP URL para consumir eventos)
+-   `USERS_SERVICE_URL` (URL del users-service para resolver teléfono)
+-   `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` (si `messaging.sms.enabled=true`)
+-   `MESSAGING_SMS_ENABLED=false` (toggle; por defecto usa NoOp provider)
+-   `OTEL_EXPORTER_OTLP_ENDPOINT` (tracing)
+
+## Arquitectura (resumen)
+
+-   Domain:
+    -   Modelos: `Notification`, `SMSResult`
+    -   Casos de uso: `SendSMSUseCase`, `ProcessOrderReadyEventUseCase`
+    -   Puertos OUT: `ISMSProviderPort` (Twilio/NoOp), `INotificationPersistencePort` (JPA), `IUserServicePort` (Feign users-service)
+-   Application: `NotificationHandler`, DTOs (`SMSRequestDto`, `NotificationResponseDto`, `OrderStatusChangedEventDto`), mappers MapStruct
+-   Infrastructure:
+    -   REST: `NotificationController` (POST `/notifications/test-sms`)
+    -   JPA: `NotificationJpaAdapter`, `NotificationEntity`, `NotificationRepository`, `INotificationEntityMapper`
+    -   Messaging: `RabbitMQConfig`, `OrderEventsConsumer` (cola `messaging.orders.status.changed`)
+    -   External: `TwilioSmsProviderAdapter` (HTTP) y `NoOpSmsProviderAdapter` (toggle)
+    -   Feign: `UsersServiceAdapter` (`UsersServiceClient`) para resolver `celular`
+    -   Seguridad: `SecurityConfiguration`, `HeaderAuthenticationFilter`
+    -   Configuración beans: `BeanConfiguration`
+
+## Tests
+
+-   Dominio: `SendSMSUseCaseTest` (idempotencia, éxito, fallo), `ProcessOrderReadyEventUseCaseTest` (resolución de teléfono y errores)
+-   WebMvc: `NotificationControllerWebMvcTest` (validación DTO, seguridad ADMIN)
+-   Integración (Testcontainers): `OrderEventsIntegrationTest` (publica `orders.status.changed` → consumo, lookup, deduplicación por `eventId`, sin teléfono → FAILED/DLQ)
+-   Arquitectura: `HexagonalArchitectureTest`
+
+## Integraciones con otros microservicios
+
+-   Dependencias síncronas (salientes)
+
+    -   `users-service` (resolver teléfono por `customerId`)
+    -   `application.yml` (timeouts/URL):
+        ```yaml
+        spring:
+            cloud:
+                openfeign:
+                    client:
+                        config:
+                            default:
+                                connectTimeout: 3000
+                                readTimeout: 5000
+                                loggerLevel: basic
+        microservices:
+            users:
+                url: ${USERS_SERVICE_URL:http://localhost:8081}
+        ```
+
+-   Mensajería (asíncrono)
+
+    -   Exchange: `powerup.orders` (topic)
+    -   Routing key: `orders.status.changed`
+    -   Payload: `OrderStatusChangedEvent` { `eventId`, `orderId`, `customerId`, `restaurantId`, `oldStatus`, `newStatus`, `pin`, `timestamp` }
+    -   Consumir solo cuando `newStatus=LISTO`
+    -   DLQ configurada para fallos
+
+## Resiliencia y observabilidad
+
+-   Retries con backoff en provider SMS
+-   Idempotencia por `eventId` (rechaza duplicados)
+-   DLQ para eventos fallidos; logging sin PII (teléfonos enmascarados) y correlación por `eventId`
+-   Métricas/Tracing: Micrometer + OTLP; tags sugeridos `provider=twilio`, `client=users`
+-   Circuit Breaker (pendiente de integración): Resilience4j en Twilio y Feign con:
+    -   CircuitBreaker: `failureRateThreshold=50`, `slowCallRateThreshold=50`, `slowCallDuration=2s`, `slidingWindowSize=20`, `waitDurationInOpenState=30s`
+    -   TimeLimiter: `timeoutDuration=3s`
+    -   Bulkhead: `maxConcurrentCalls=10`
+    -   Coordinar con Retry para evitar “retry storm” cuando el CB esté OPEN
+
+## Checklist para producción
+
+-   [x] OpenAPI actualizado (`docs/openapi/messaging.yaml`)
+-   [x] Consumidor RabbitMQ con DLQ e idempotencia
+-   [x] Tests unitarios e integración (JaCoCo ≥ 80%)
+-   [x] Spotless aplicado
+-   [x] Logs JSON + trazas OTLP
+-   [ ] Circuit Breaker + métricas etiquetadas
+
+## Referencias
+
+-   Diagrama HU: `docs/diagrams/HU/HU014.mmd`
+-   Requisitos: `docs/Requirements.md`
+-   Guía ampliada: `docs/README.microservicios.md`
+
+---
+
 # PowerUp Microservices Template (Spring Boot, Hexagonal)
 
 | Core                                                                                                                                                                                                                                                                        | Infra                                                                                                                                                                                            | API                                                                                                                                                                                                    |
