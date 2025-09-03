@@ -16,6 +16,10 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USERNAME:guest}
     password: ${RABBITMQ_PASSWORD:guest}
+  # Deshabilitar verificación de compatibilidad Spring Cloud/Boot
+  cloud:
+    compatibility-verifier:
+      enabled: false
 
 messaging:
   sms:
@@ -31,3 +35,8 @@ springdoc:
 # Placeholders requeridos por OpenApiConfiguration en pruebas
 appdescription: "API PowerUp (tests)"
 appversion: "0.0.0-test"
+
+# JWT para tests
+jwt:
+  secret: test-secret-for-hexagonal-architecture-microservices
+  expiration: 86400000

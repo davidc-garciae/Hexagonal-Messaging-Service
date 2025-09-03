@@ -1,5 +1,5 @@
 server:
-  port: ${PORT:8080}
+  port: ${PORT:8083}
 
 spring:
   application:
@@ -14,19 +14,9 @@ spring:
           default:
             connectTimeout: 3000
             readTimeout: 5000
-  datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/powerup}
-    username: ${DB_USERNAME:postgres}
-    password: ${DB_PASSWORD:postgres}
-    driver-class-name: org.postgresql.Driver
-  jpa:
-    hibernate:
-      ddl-auto: update
-    show-sql: true
-    properties:
-      hibernate:
-        dialect: org.hibernate.dialect.PostgreSQLDialect
-    database-platform: org.hibernate.dialect.PostgreSQLDialect
+    # Deshabilitar verificación de compatibilidad Spring Cloud/Boot si es necesario
+    compatibility-verifier:
+      enabled: ${SPRING_CLOUD_COMPATIBILITY_VERIFIER_ENABLED:true}
 
 management:
   tracing:
@@ -41,12 +31,23 @@ otel:
 twilio:
   accountSid: ${TWILIO_ACCOUNT_SID:}
   authToken: ${TWILIO_AUTH_TOKEN:}
-  fromNumber: ${TWILIO_FROM_NUMBER:+10000000000}
+  fromPhoneNumber: ${TWILIO_FROM_PHONE:+10000000000}
 
+# Microservices URLs (Feign/Integrations)
 microservices:
   users:
-    url: ${USERS_SERVICE_URL:http://localhost:8081}
+    url: ${MICROSERVICES_USERS_URL:http://localhost:8081}
+  orders:
+    url: ${MICROSERVICES_ORDERS_URL:http://localhost:8082}
+  messaging:
+    url: ${MICROSERVICES_MESSAGING_URL:http://localhost:8083}
+  restaurants:
+    url: ${MICROSERVICES_RESTAURANTS_URL:http://localhost:8084}
 
 messaging:
   sms:
     enabled: ${MESSAGING_SMS_ENABLED:false}
+
+jwt:
+  secret: ${JWT_SECRET:mi-secreto-super-seguro-para-jwt-en-todos-los-servicios-2024}
+  expiration: ${JWT_EXPIRATION:86400000}

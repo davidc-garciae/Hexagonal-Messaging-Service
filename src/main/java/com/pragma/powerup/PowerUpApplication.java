@@ -8,7 +8,7 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
 @EnableFeignClients(basePackages = "com.pragma.powerup.infrastructure.out.feign")
 public class PowerUpApplication {
 
-    public static void main(String[] args) {
-        SpringApplication.run(PowerUpApplication.class, args);
-    }
+  public static void main(String[] args) {
+    SpringApplication.run(PowerUpApplication.class, args);
+  }
 }
